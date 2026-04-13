@@ -8,4 +8,6 @@ urlpatterns = [
     path("api/public/", views.PublicAPIView.as_view()),
     path("api/protected/", views.ProtectedAPIView.as_view()),
     path("api/protected/object/", views.ProtectedObjectAPIView.as_view()),
+    path("api/heroes/", views.HeroesAPIView.as_view()),
+    path("api/heroes/<int:hero_id>/", views.HeroesAPIView.as_view()),
 ]

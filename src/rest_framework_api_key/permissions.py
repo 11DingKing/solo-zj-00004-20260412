@@ -12,6 +12,19 @@ _drf_version = packaging.version.parse(__drf_version__)
 _3_14_0 = packaging.version.parse("3.14.0")
 
 
+class ScopeFailed(permissions.BasePermission):
+    message = "Insufficient scope."
+
+    def __init__(self, missing_scopes: typing.List[str]) -> None:
+        self.missing_scopes = missing_scopes
+
+    def has_permission(self, request: HttpRequest, view: typing.Any) -> bool:
+        return False
+
+    def __str__(self) -> str:
+        return f"{self.message} Missing: {', '.join(self.missing_scopes)}"
+
+
 class KeyParser:
     keyword = "Api-Key"
 
@@ -50,6 +63,13 @@ class BaseHasAPIKey(permissions.BasePermission):
     def get_key(self, request: HttpRequest) -> typing.Optional[str]:
         return self.key_parser.get(request)
 
+    def get_required_scopes(self, request: HttpRequest, view: typing.Any) -> typing.List[str]:
+        scopes_map = getattr(view, "api_key_scopes", {})
+        if isinstance(scopes_map, dict):
+            method = request.method.lower()
+            return scopes_map.get(method, [])
+        return scopes_map if isinstance(scopes_map, list) else []
+
     def has_permission(self, request: HttpRequest, view: typing.Any) -> bool:
         assert self.model is not None, (
             "%s must define `.model` with the API key model to use"
@@ -58,7 +78,23 @@ class BaseHasAPIKey(permissions.BasePermission):
         key = self.get_key(request)
         if not key:
             return False
-        return self.model.objects.is_valid(key)
+
+        try:
+            api_key = self.model.objects.get_from_key(key)
+        except self.model.DoesNotExist:
+            return False
+
+        if api_key.has_expired:
+            return False
+
+        required_scopes = self.get_required_scopes(request, view)
+        if required_scopes:
+            has_all, missing = api_key.has_scopes(required_scopes)
+            if not has_all:
+                request._api_key_missing_scopes = missing
+                return False
+
+        return True
 
     def has_object_permission(
         self, request: HttpRequest, view: typing.Any, obj: AbstractAPIKey

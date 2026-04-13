@@ -106,6 +106,15 @@ class AbstractAPIKey(models.Model):
         verbose_name=_("Expires"),
         help_text=_("Once API key expires, clients cannot use it anymore."),
     )
+    scopes = models.TextField(
+        blank=True,
+        default="",
+        help_text=_(
+            "Comma-separated list of scopes. "
+            "Leave empty for full access. "
+            "Example: read,write,delete"
+        ),
+    )
 
     class Meta:  # noqa
         abstract = True
@@ -126,6 +135,29 @@ class AbstractAPIKey(models.Model):
     _has_expired.short_description = "Has expired"  # type: ignore
     _has_expired.boolean = True  # type: ignore
     has_expired = property(_has_expired)
+
+    def _get_scopes(self) -> typing.List[str]:
+        if not self.scopes:
+            return []
+        return [s.strip() for s in self.scopes.split(",") if s.strip()]
+
+    def _set_scopes(self, scopes: typing.List[str]) -> None:
+        self.scopes = ",".join(scopes)
+
+    def has_scope(self, scope: str) -> bool:
+        key_scopes = self._get_scopes()
+        if not key_scopes:
+            return True
+        return scope in key_scopes
+
+    def has_scopes(self, required_scopes: typing.List[str]) -> typing.Tuple[bool, typing.List[str]]:
+        if not required_scopes:
+            return True, []
+        key_scopes = self._get_scopes()
+        if not key_scopes:
+            return True, []
+        missing = [s for s in required_scopes if s not in key_scopes]
+        return len(missing) == 0, missing
 
     def is_valid(self, key: str) -> bool:
         key_generator = type(self).objects.key_generator

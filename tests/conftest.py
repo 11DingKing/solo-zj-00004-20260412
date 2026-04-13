@@ -6,7 +6,9 @@ from django.conf import settings
 
 
 def pytest_configure() -> None:
-    dotenv.read_dotenv(str(Path(__file__).parent.parent / ".env"))
+    env_path = Path(__file__).parent.parent / ".env"
+    if env_path.exists():
+        dotenv.load_dotenv(str(env_path))
 
     settings.configure(
         **{
